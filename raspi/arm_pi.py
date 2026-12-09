@@ -27,6 +27,7 @@ See docs/raspberry_pi5.md for wiring and setup.
 import argparse
 import json
 import signal
+import socket
 import socketserver
 import sys
 import threading
@@ -389,6 +390,21 @@ class WebHandler(BaseHTTPRequestHandler):
         pass
 
 
+def local_addresses(bind):
+    """Names to reach this Pi by, for the start-up message."""
+    if bind not in ("0.0.0.0", ""):
+        return [bind]
+    names = []
+    try:  # the address of the interface that has the default route; no packet is sent
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))
+            names.append(s.getsockname()[0])
+    except OSError:
+        pass
+    names.append(socket.gethostname() + ".local")
+    return names
+
+
 def serve(server, name):
     threading.Thread(target=server.serve_forever, name=name, daemon=True).start()
 
@@ -420,17 +436,18 @@ def main():
     print("Moving to HOME - keep clear of the arm")
     arm.start()
 
+    hosts = local_addresses(args.bind)
     if args.tcp_port:
         tcp = TCPServer((args.bind, args.tcp_port), LineHandler)
         tcp.arm = arm
         serve(tcp, "tcp")
-        print(f"TCP commands : {args.bind}:{args.tcp_port}  (GUI/CLI port: socket://<pi>:{args.tcp_port})")
+        print(f"TCP commands : GUI/CLI port  socket://{hosts[0]}:{args.tcp_port}")
     if args.web_port:
         web = ThreadingHTTPServer((args.bind, args.web_port), WebHandler)
         web.daemon_threads = True
         web.arm = arm
         serve(web, "web")
-        print(f"Web page     : http://<pi>:{args.web_port}/")
+        print("Web page     : " + "   or   ".join(f"http://{h}:{args.web_port}/" for h in hosts))
     print(BANNER)
     print(arm.report())
 
