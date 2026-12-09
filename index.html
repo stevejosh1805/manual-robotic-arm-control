@@ -206,13 +206,27 @@ async function piSend(line){
   try{
     const r=await fetch("api/cmd",{method:"POST",headers:{"Content-Type":"text/plain"},body:line});
     (await r.text()).split("\n").forEach(l=>{ l=l.trim(); if(l) onLine(l); });
+    if(/^cal\b/i.test(line)) await piSyncLimits();
   }catch(e){ log("Pi unreachable: "+e.message); }
+}
+// use the joint limits / home pose calibrated on the Pi (raspi/calibration.json)
+async function piSyncLimits(){
+  try{
+    const st=await (await fetch("api/state")).json();
+    if(!st.lo) return;
+    JOINTS.forEach((j,i)=>{
+      j.min=Math.round(st.lo[i]); j.max=Math.round(st.hi[i]); j.home=Math.round(st.home[i]);
+      sliders[i].min=nums[i].min=j.min; sliders[i].max=nums[i].max=j.max;
+      angles[i]=clamp(i,angles[i]); sliders[i].value=nums[i].value=angles[i];
+    });
+    draw();
+  }catch{}
 }
 async function piConnect(){
   if(pi){ await disconnect(); return; }
   pi=true; setStatus("Connected (Raspberry Pi)","on");
   $("btnPi").textContent="Disconnect"; $("btnConnect").disabled=$("btnSim").disabled=true;
-  await send("SPEED "+$("speed").value); await send("?");
+  await piSyncLimits(); await send("SPEED "+$("speed").value); await send("?");
 }
 fetch("api/ping").then(r=>r.ok?r.json():null).then(d=>{
   if(!d||d.device!=="raspberry-pi") return;

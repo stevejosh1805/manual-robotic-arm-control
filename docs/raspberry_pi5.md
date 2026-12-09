@@ -150,9 +150,86 @@ journalctl -u arm-pi -f
 
 ## Calibration
 
-Same procedure as [calibration.md](calibration.md), but the values live at the top of
-`raspi/arm_pi.py` (`PULSE_MIN`, `PULSE_MAX`, `LIMIT_MIN`, `LIMIT_MAX`, `HOME_POSE`,
-`PCA9685_OSC_HZ`). Restart the program after editing; no flashing needed.
+Calibrate while the arm is running: type the commands below at the `>` prompt of `arm_pi.py`
+(or in the web page's **Console** box). Each change applies at once. **`CAL SAVE`** writes everything
+to `raspi/calibration.json`, which is loaded at every start. Nothing in the code needs editing.
+
+| Command | What it does |
+|---------|--------------|
+| `CAL` | show every joint's calibration |
+| `CAL <i> TRIM <deg>` | shift a joint's whole range by a few degrees |
+| `CAL <i> INVERT` | reverse a joint's direction |
+| `US <i> <us>` | send a raw pulse width (µs) to one joint, to find its real end points |
+| `CAL <i> MIN [us]` / `CAL <i> MAX [us]` | pulse width for 0° / 180° (no value = the last `US` pulse) |
+| `CAL <i> LO <deg>` / `CAL <i> HI <deg>` | software limits: the joint never goes past these |
+| `CAL <i> HOME [deg]` | home angle (no value = where the joint is now) |
+| `CAL SAVE` / `CAL RESET` | keep the changes / go back to the defaults |
+
+Joint numbers: **0** waist · **1** shoulder · **2** elbow · **3** wrist roll · **4** wrist pitch · **5** gripper.
+
+**Before you start:** `SPEED 30`, keep a hand near the power switch, and calibrate one joint at a time.
+If a servo buzzes or strains, it is pushing against a stop: move it back straight away.
+
+### Symptom → fix
+
+| What you see | Fix |
+|--------------|-----|
+| Joint moves the **wrong way** (slider right, arm goes left) | `J <i> 90`, then `CAL <i> INVERT` |
+| At `HOME` a joint is **a few degrees off** (shoulder not vertical, waist not straight ahead) | `CAL <i> TRIM 5` or `TRIM -5`, repeat until it looks right |
+| Off by **more than ~20°** | the horn is on the wrong spline: `J <i> 90`, take the horn off, refit it in the home position, then TRIM |
+| **Buzzes / strains at one end**, or moves **less than 180°** | find the real end points (below) |
+| Arm **hits the table, the base or itself** | lower `HI` / raise `LO` for that joint |
+| **Gripper** doesn't close on the part, or stalls and gets hot | `CAL 5 LO <angle>` that just closes on the part |
+| **Every** joint is off by the same ratio | change `PCA9685_OSC_HZ` at the top of `arm_pi.py` (25–27 MHz) |
+
+### 1. Direction and centre (do this first)
+
+For each joint (example: waist, joint 0):
+
+```
+SPEED 30
+J 0 90
+```
+
+Then check that the joint is at its home position (waist facing forward, shoulder vertical, elbow
+at 90° to the upper arm, wrists straight). If it isn't, nudge it with `CAL 0 TRIM 3`, `CAL 0 TRIM -2` and so on.
+Then `J 0 60`. Lower angles should move it one consistent way for all joints of the same kind (e.g. the shoulder leaning forward). If it went the other way, `J 0 90` and `CAL 0 INVERT`.
+
+### 2. Real end points (only for joints that buzz or don't reach their range)
+
+Remove the arm links if you can, or do it slowly. Example for the elbow (joint 2):
+
+```
+US 2 1500
+US 2 1000
+US 2 700
+US 2 650
+CAL 2 MIN
+```
+
+Step the pulse down until the servo **stops moving or starts to buzz**, step back 50 µs, then `CAL 2 MIN`
+takes that pulse as 0°. Do the same upwards (`US 2 2000`, `US 2 2300`, …) and finish with `CAL 2 MAX`.
+For an inverted joint, `MIN` is still the pulse at 0°, even if it is the bigger number.
+
+### 3. Software limits
+
+Move each joint slowly towards anything it could hit (`J 1 40`, `J 1 30`, …). Note the last safe angle and set it:
+
+```
+CAL 1 LO 30
+CAL 1 HI 150
+```
+
+### 4. Save
+
+```
+CAL
+CAL SAVE
+```
+
+Send the `CAL` table if you want a second opinion. The web page reads the new limits and home pose
+from the Pi when it connects. The desktop GUI does not: copy the limits into `JOINTS` at the
+top of `host/arm_gui.py` if you use it.
 
 ## Good to know
 

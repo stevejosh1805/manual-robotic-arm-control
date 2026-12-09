@@ -1,5 +1,8 @@
 # Servo calibration & first power-up
 
+> Using the Raspberry Pi 5 controller? Calibrate live with the `CAL` commands instead:
+> see [raspberry_pi5.md](raspberry_pi5.md#calibration). This page is for the ESP32 firmware.
+
 Do this **once per arm**, before assembling the links if possible.
 
 ## 1. Centre every servo before mounting horns
