@@ -10,6 +10,8 @@
                               5–6 V, ≥5 A supply ───┘
 ```
 
+Using a Raspberry Pi 5 in place of the ESP32? See [raspberry_pi5.md](raspberry_pi5.md).
+
 ## ESP32 ↔ PCA9685
 
 | ESP32  | PCA9685 | Note |

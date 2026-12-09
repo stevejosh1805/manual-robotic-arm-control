@@ -7,6 +7,13 @@
 Plug the ESP32 into your laptop over USB, open the link in **Chrome or Edge**, and click **Connect USB**.
 The page talks to the arm directly through the Web Serial API, so there's nothing to install. Use **Simulation** to try it without hardware.
 
+## 🍓 Raspberry Pi 5 (no ESP32)
+
+The Pi 5 can drive the PCA9685 directly over I2C. Run `python3 raspi/arm_pi.py`, then control the arm from
+**any phone or laptop browser at `http://<pi-address>:8080`**, from the GUI/CLI using the port `socket://<pi>:5000`,
+or from the Pi's terminal. The command protocol is the same as the ESP32's.
+Wiring and setup: **[docs/raspberry_pi5.md](docs/raspberry_pi5.md)**
+
 ---
 
 Everything needed to **manually operate** a 6-DOF hobby robotic arm
@@ -16,6 +23,7 @@ Everything needed to **manually operate** a 6-DOF hobby robotic arm
 * **Desktop GUI** (Python/Tkinter) – sliders, keyboard jogging, gripper buttons, teach & playback of poses
 * **Stand-alone pot mode** – drive the arm from 6 potentiometers with no PC
 * **Terminal tool** – for a headless Raspberry Pi or quick tests
+* **Raspberry Pi 5 controller** – the Pi drives the PCA9685 itself, with a Wi-Fi web page, a TCP port and an optional pot box
 * **Docs** – wiring, power, calibration and safety
 
 This is the manual-control base layer for the machine-vision inspection station
@@ -24,6 +32,10 @@ This is the manual-control base layer for the machine-vision inspection station
 ```
 manual-robotic-arm-control/
 ├── firmware/esp32_arm_controller/esp32_arm_controller.ino
+├── raspi/
+│   ├── arm_pi.py           # Pi 5 → PCA9685 controller (web + TCP + console)
+│   ├── arm-pi.service      # systemd unit to start it at boot
+│   └── requirements.txt
 ├── host/
 │   ├── arm_gui.py          # slider + keyboard GUI, teach/playback
 │   ├── arm_cli.py          # terminal controller
@@ -31,7 +43,8 @@ manual-robotic-arm-control/
 ├── config/poses_example.json   # sample pick-and-place sequence
 └── docs/
     ├── wiring.md
-    └── calibration.md
+    ├── calibration.md
+    └── raspberry_pi5.md
 ```
 
 ## Hardware
@@ -41,7 +54,7 @@ manual-robotic-arm-control/
 | 6-DOF arm frame (3D-printed / kit) | 1 | L1 = 125 mm shoulder→elbow, L2 = 85 mm elbow→wrist |
 | MG996R servo | 3 | waist, shoulder, elbow |
 | SG90 / MG90S servo | 3 | wrist roll, wrist pitch, gripper (MG90S recommended – metal gears) |
-| ESP32 DevKit V1 | 1 | |
+| ESP32 DevKit V1 | 1 | *or* a Raspberry Pi 5 – see [docs/raspberry_pi5.md](docs/raspberry_pi5.md) |
 | PCA9685 16-ch PWM board | 1 | I2C address 0x40 |
 | 5–6 V, ≥5 A power supply | 1 | servos only – **not** from USB |
 | 1000 µF capacitor | 1 | across servo V+ / GND |

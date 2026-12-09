@@ -1,0 +1,3 @@
+# Raspberry Pi OS already ships python3-smbus, which arm_pi.py falls back to.
+# Otherwise:  sudo apt install python3-smbus2   or   pip install -r requirements.txt (in a venv)
+smbus2>=0.4

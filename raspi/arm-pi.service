@@ -1,0 +1,19 @@
+# Start the arm controller at boot.
+#   1. Edit User= and the two paths below to match your Pi.
+#   2. sudo cp arm-pi.service /etc/systemd/system/
+#      sudo systemctl daemon-reload && sudo systemctl enable --now arm-pi
+#   3. Logs: journalctl -u arm-pi -f
+[Unit]
+Description=6-DOF robotic arm controller (Raspberry Pi 5 + PCA9685)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/manual-robotic-arm-control/raspi
+ExecStart=/usr/bin/python3 /home/pi/manual-robotic-arm-control/raspi/arm_pi.py --no-console
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

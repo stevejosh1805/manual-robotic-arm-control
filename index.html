@@ -56,6 +56,7 @@
   <h1>6-DOF Robotic Arm · Web Control</h1>
   <div class="row">
     <span class="pill"><span id="dot" class="dot"></span><span id="status">Disconnected</span></span>
+    <button id="btnPi" class="primary" hidden>Connect Pi</button>
     <button id="btnConnect" class="primary">Connect USB</button>
     <button id="btnSim">Simulation</button>
     <button id="btnStop" class="danger" title="Space / Esc">STOP</button>
@@ -150,12 +151,12 @@ const EXAMPLE = {dwell_s:1.5,poses:[
 // ------------------------------------------------------------------ state
 const $ = id => document.getElementById(id);
 let angles = JOINTS.map(j=>j.home);
-let dirty = false, port=null, writer=null, reader=null, sim=false, playing=false, playTimer=null;
+let dirty = false, port=null, writer=null, reader=null, sim=false, pi=false, piQueue=Promise.resolve(), playing=false, playTimer=null;
 let poses = load("arm.poses", []), selected = -1;
 
 function load(k,d){ try{ const v=localStorage.getItem(k); return v?JSON.parse(v):d; }catch{ return d; } }
 function save(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch{} }
-const connected = () => sim || !!writer;
+const connected = () => sim || pi || !!writer;
 
 // ------------------------------------------------------------------ UI build
 const jointsEl=$("joints"), sliders=[], nums=[];
@@ -179,6 +180,7 @@ function setStatus(text,cls){ $("status").textContent=text; $("dot").className="
 
 async function send(line){
   if(sim){ log("> "+line); return; }
+  if(pi){ piQueue=piQueue.then(()=>piSend(line)); return piQueue; }
   if(!writer) return;
   try{ await writer.write(new TextEncoder().encode(line+"\n")); }
   catch(e){ log("write error: "+e.message); }
@@ -197,6 +199,26 @@ async function connect(){
     setTimeout(()=>{ send("SPEED "+$("speed").value); send("?"); dirty=true; },1800);
   }catch(e){ log("connect failed: "+e.message); port=null; writer=null; }
 }
+
+// ---- Raspberry Pi 5 (raspi/arm_pi.py serves this page and a small HTTP API)
+async function piSend(line){
+  if(!pi) return;
+  try{
+    const r=await fetch("api/cmd",{method:"POST",headers:{"Content-Type":"text/plain"},body:line});
+    (await r.text()).split("\n").forEach(l=>{ l=l.trim(); if(l) onLine(l); });
+  }catch(e){ log("Pi unreachable: "+e.message); }
+}
+async function piConnect(){
+  if(pi){ await disconnect(); return; }
+  pi=true; setStatus("Connected (Raspberry Pi)","on");
+  $("btnPi").textContent="Disconnect"; $("btnConnect").disabled=$("btnSim").disabled=true;
+  await send("SPEED "+$("speed").value); await send("?");
+}
+fetch("api/ping").then(r=>r.ok?r.json():null).then(d=>{
+  if(!d||d.device!=="raspberry-pi") return;
+  $("btnPi").hidden=false; $("noserial").hidden=true; $("btnConnect").hidden=true;
+  log("Served by the Raspberry Pi controller."); piConnect();
+}).catch(()=>{});
 
 async function readLoop(){
   const dec=new TextDecoder(); let buf="";
@@ -221,7 +243,8 @@ function onLine(line){
 
 async function disconnect(){
   stopPlay();
-  if(sim){ sim=false; setStatus("Disconnected"); $("btnSim").textContent="Simulation"; $("btnConnect").disabled=false; return; }
+  if(sim){ sim=false; setStatus("Disconnected"); $("btnSim").textContent="Simulation"; $("btnConnect").disabled=false; $("btnPi").disabled=false; return; }
+  if(pi){ pi=false; setStatus("Disconnected"); $("btnPi").textContent="Connect Pi"; $("btnConnect").disabled=$("btnSim").disabled=false; return; }
   try{ if(reader) await reader.cancel(); }catch{}
   try{ if(writer){ writer.releaseLock(); } }catch{}
   try{ if(port) await port.close(); }catch{}
@@ -230,9 +253,10 @@ async function disconnect(){
 }
 
 $("btnConnect").onclick=connect;
+$("btnPi").onclick=piConnect;
 $("btnSim").onclick=()=>{
   if(sim){ disconnect(); return; }
-  sim=true; setStatus("Simulation","sim"); $("btnSim").textContent="Exit simulation"; $("btnConnect").disabled=true; log("Simulation mode — commands are only logged."); dirty=true;
+  sim=true; setStatus("Simulation","sim"); $("btnSim").textContent="Exit simulation"; $("btnConnect").disabled=$("btnPi").disabled=true; log("Simulation mode — commands are only logged."); dirty=true;
 };
 if(!("serial" in navigator)) $("noserial").hidden=false;
 if(navigator.serial) navigator.serial.addEventListener("disconnect",()=>{ log("USB device unplugged"); disconnect(); });

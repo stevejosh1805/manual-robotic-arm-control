@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """
 Manual control GUI for the 6-DOF ESP32 + PCA9685 robotic arm.
+Also drives the Raspberry Pi 5 controller (raspi/arm_pi.py) over the network:
+pick or type the port  socket://<pi-address>:5000
 
 Features
   * one slider per joint (limits match the firmware)
@@ -26,6 +28,7 @@ except ImportError:  # still allow the simulator to run
     serial = None
 
 SIM_PORT = "SIMULATION"
+PI_PORT = "socket://raspberrypi.local:5000"  # raspi/arm_pi.py; edit the host name or IP as needed
 BAUD = 115200
 
 JOINTS = [
@@ -55,7 +58,7 @@ class ArmLink:
         found = []
         if serial is not None:
             found = [p.device for p in serial.tools.list_ports.comports()]
-        return found + [SIM_PORT]
+        return found + [PI_PORT, SIM_PORT]
 
     @property
     def connected(self):
@@ -69,8 +72,11 @@ class ArmLink:
             return
         if serial is None:
             raise RuntimeError("pyserial not installed: pip install pyserial")
-        self.ser = serial.Serial(port, BAUD, timeout=0.1)
-        time.sleep(2.0)  # ESP32 resets when the port opens
+        if "://" in port:  # network link, e.g. the Raspberry Pi 5 controller
+            self.ser = serial.serial_for_url(port, timeout=0.1)
+        else:
+            self.ser = serial.Serial(port, BAUD, timeout=0.1)
+            time.sleep(2.0)  # ESP32 resets when the port opens
         self._stop.clear()
         threading.Thread(target=self._reader, daemon=True).start()
 
@@ -92,11 +98,13 @@ class ArmLink:
             self.ser.write((line + "\n").encode())
 
     def _reader(self):
-        while not self._stop.is_set() and self.ser is not None:
+        ser = self.ser
+        while not self._stop.is_set() and ser is not None:
             try:
-                raw = self.ser.readline()
+                raw = ser.readline()
             except Exception as exc:
-                self.on_line(f"serial error: {exc}")
+                if not self._stop.is_set():  # not an error if we closed the port ourselves
+                    self.on_line(f"serial error: {exc}")
                 break
             if raw:
                 self.on_line(raw.decode(errors="replace").strip())
